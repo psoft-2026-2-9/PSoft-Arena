@@ -60,6 +60,7 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -236,6 +237,48 @@ public class SubmissaoControllerTests {
 
     String uriAvaliacao(Long atividadeId, Long submissaoId) {
         return uriSubmissao(atividadeId) + "/" + submissaoId + "/avaliacao";
+    }
+
+    @Test
+    void reprocessaMesmaSubmissaoMesmoComAtividadeConcluidaEForaDoPrazo() throws Exception {
+        Long id = submeterComSucesso(atividade.getId(), estudante.getId()).getId();
+        mudarEstadoSubmissao(id, new Falha());
+        atividade.concluir();
+        atividade.setPrazo(LocalDateTime.now().minusDays(1));
+        atividadeRepository.saveAndFlush(atividade);
+
+        driver.perform(post(uriSubmissao(atividade.getId()) + "/" + id + "/reprocessar")
+                        .param("professorId", Long.toString(professor.getId())))
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.id").value(id))
+                .andExpect(jsonPath("$.versao").value(1))
+                .andExpect(jsonPath("$.status").value("EMFILA"));
+
+        assertEquals(1, submissaoRepository.count());
+        assertEquals(CODIGO_FONTE, submissaoRepository.findById(id).orElseThrow().getCodigoFonte());
+        var historico = historicoRepository.findBySubmissaoIdOrderByDataHoraAscIdAsc(id);
+        assertEquals(3, historico.size());
+        assertEquals("FALHA", historico.getLast().getEstadoAnterior());
+        assertEquals("EMFILA", historico.getLast().getEstadoNovo());
+        verify(enfileiradorSubmissoes, times(2)).enfileirarAposCommit(id);
+    }
+
+    @Test
+    void rejeitaReprocessamentoPorOutroProfessorOuDeSubmissaoSemFalha() throws Exception {
+        Long id = submeterComSucesso(atividade.getId(), estudante.getId()).getId();
+        mudarEstadoSubmissao(id, new Falha());
+        Professor outroProfessor = salvarProfessor();
+        String uri = uriSubmissao(atividade.getId()) + "/" + id + "/reprocessar";
+
+        driver.perform(post(uri).param("professorId", Long.toString(outroProfessor.getId())))
+                .andExpect(status().isForbidden());
+        assertEquals("FALHA", submissaoRepository.findById(id).orElseThrow().getEstadoSubmissao().getCodigo());
+
+        mudarEstadoSubmissao(id, new Submetida());
+        driver.perform(post(uri).param("professorId", Long.toString(professor.getId())))
+                .andExpect(status().isConflict());
+
+        verify(enfileiradorSubmissoes).enfileirarAposCommit(id);
     }
 
     Submissao mudarEstadoSubmissao(Long submissaoId, EstadoSubmissao estado) {

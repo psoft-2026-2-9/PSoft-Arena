@@ -31,6 +31,7 @@ public class SubmissaoStateTests {
 
     final Map<String, String> transicoesValidas = Map.of(
             "SUBMETIDA:enfileirar", "EMFILA",
+             "FALHA:enfileirar", "EMFILA",
             "EMFILA:processar", "PROCESSANDO",
             "PROCESSANDO:concluir", "CONCLUIDA",
             "PROCESSANDO:falhar", "FALHA");
