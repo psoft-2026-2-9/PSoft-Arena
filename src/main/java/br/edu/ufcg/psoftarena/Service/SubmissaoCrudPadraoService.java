@@ -2,13 +2,17 @@ package br.edu.ufcg.psoftarena.Service;
 
 import br.edu.ufcg.psoftarena.DTO.SubmissaoPostDto;
 import br.edu.ufcg.psoftarena.DTO.SubmissaoResponseDto;
+import br.edu.ufcg.psoftarena.Exception.ProfessorNaoResponsavelPelaTurmaException;
 import br.edu.ufcg.psoftarena.Exception.RecursoNaoEncontradoException;
 import br.edu.ufcg.psoftarena.Exception.RegraNegocioException;
 import br.edu.ufcg.psoftarena.Model.Atividade;
 import br.edu.ufcg.psoftarena.Model.Estudante;
+import br.edu.ufcg.psoftarena.Model.Professor;
+import br.edu.ufcg.psoftarena.Model.State.Submissao.Falha;
 import br.edu.ufcg.psoftarena.Model.Submissao;
 import br.edu.ufcg.psoftarena.Repository.AtividadeRepository;
 import br.edu.ufcg.psoftarena.Repository.EstudanteRepository;
+import br.edu.ufcg.psoftarena.Repository.ProfessorRepository;
 import br.edu.ufcg.psoftarena.Repository.SubmissaoRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -37,18 +41,18 @@ public class SubmissaoCrudPadraoService implements SubmissaoCrudService {
     EstudanteRepository estudanteRepository;
 
     @Autowired
+    ProfessorRepository professorRepository;
+
+    @Autowired
     TurmaCrudService turmaCrudService;
 
     @Override
     @Transactional
     public SubmissaoResponseDto submeterSolucao(Long atividadeId, SubmissaoPostDto submissaoPostDto) {
         Atividade atividade = getExistingAtividade(atividadeId);
-        if (!atividade.aceitaSubmissao()) {
-            throw new RegraNegocioException("Atividade concluída não aceita novas submissões");
-        }
-        if (atividade.prazoEncerrado(LocalDateTime.now())) {
-            throw new RegraNegocioException("Prazo da atividade expirado");
-        }
+
+        verificaAtividadeConcluida(atividade);
+        verificaPrazoAtividade(atividade);
 
         Estudante estudante = validarEstudanteDaAtividade(atividade, submissaoPostDto.getEstudanteId());
 
@@ -71,9 +75,6 @@ public class SubmissaoCrudPadraoService implements SubmissaoCrudService {
         return toResponse(submissao);
     }
 
-
-
-
     @Override
     @Transactional(readOnly = true)
     public List<SubmissaoResponseDto> listarSubmissoes(Long atividadeId, Long estudanteId) {
@@ -91,6 +92,28 @@ public class SubmissaoCrudPadraoService implements SubmissaoCrudService {
         Submissao submissao = submissaoRepository
                 .findByIdAndAtividadeIdAndEstudanteId(submissaoId, atividadeId, estudanteId)
                 .orElseThrow(() -> new RecursoNaoEncontradoException("Submissão não encontrada"));
+        return toResponse(submissao);
+    }
+
+    @Override
+    @Transactional
+    public SubmissaoResponseDto reprocessarSubmissao(Long atividadeId, Long submissaoId, Long professorId) {
+        Professor professor = getExistingProfessor(professorId);
+        Atividade atividade = getExistingAtividade(atividadeId);
+        Professor professorResponsavel = atividade.getTurma().getProfessor();
+
+        if (professorResponsavel == null || professorResponsavel.getId() != professor.getId()) {
+            throw new ProfessorNaoResponsavelPelaTurmaException();
+        }
+
+        Submissao submissao = submissaoRepository.findByIdAndAtividadeId(submissaoId, atividadeId)
+                .orElseThrow(() -> new RecursoNaoEncontradoException("Submissão não encontrada"));
+
+        if (!(submissao.getEstadoSubmissao() instanceof Falha) || !estadoSubmissaoService.enfileirar(submissao)) {
+            throw new RegraNegocioException("Somente submissões no estado Falha podem ser reprocessadas");
+        }
+
+        enfileiradorSubmissoes.enfileirarAposCommit(submissao.getId());
         return toResponse(submissao);
     }
 
@@ -122,9 +145,26 @@ public class SubmissaoCrudPadraoService implements SubmissaoCrudService {
         return estudante;
     }
 
+    private void verificaAtividadeConcluida(Atividade atividade) {
+        if (!atividade.aceitaSubmissao()) {
+            throw new RegraNegocioException("Atividade concluída não aceita novas submissões");
+        }
+    }
+
+    private void verificaPrazoAtividade(Atividade atividade) {
+        if (atividade.prazoEncerrado(LocalDateTime.now())) {
+            throw new RegraNegocioException("Prazo da atividade expirado");
+        }
+    }
+
     private Estudante getExistingEstudante(Long id) {
         return estudanteRepository.findById(id)
                 .orElseThrow(() -> new RecursoNaoEncontradoException("Estudante não encontrado"));
+    }
+
+    private Professor getExistingProfessor(Long id) {
+        return professorRepository.findById(id)
+                .orElseThrow(() -> new RecursoNaoEncontradoException("Professor não encontrado"));
     }
 
     private SubmissaoResponseDto toResponse(Submissao submissao) {

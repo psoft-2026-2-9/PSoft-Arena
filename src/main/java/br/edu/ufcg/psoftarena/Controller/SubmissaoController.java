@@ -49,4 +49,9 @@ public class SubmissaoController {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(submissaoCrudService.submeterSolucao(atividadeId, submissaoPostDto));
     }
+
+    @PostMapping("/{submissaoId}/reprocessar")
+    public ResponseEntity<SubmissaoResponseDto> reprocessarSubmissao(@PathVariable Long atividadeId, @PathVariable Long submissaoId, @RequestParam Long professorId) {
+        return ResponseEntity.status(HttpStatus.ACCEPTED).body(submissaoCrudService.reprocessarSubmissao(atividadeId, submissaoId, professorId));
+    }
 }

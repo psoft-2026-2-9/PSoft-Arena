@@ -11,4 +11,6 @@ public interface SubmissaoCrudService {
     List<SubmissaoResponseDto> listarSubmissoes(Long atividadeId, Long estudanteId);
 
     SubmissaoResponseDto consultarSubmissao(Long atividadeId, Long submissaoId, Long estudanteId);
+
+    SubmissaoResponseDto reprocessarSubmissao(Long atividadeId, Long submissaoId, Long professorId);
 }

@@ -19,5 +19,7 @@ public interface SubmissaoRepository extends JpaRepository<Submissao, Long> {
 
     Optional<Submissao> findByIdAndAtividadeIdAndEstudanteId(Long id, Long atividadeId, Long estudanteId);
 
+    Optional<Submissao> findByIdAndAtividadeId(Long id, Long atividadeId);
+
     List<Submissao> findAllByEstadoSubmissao(EstadoSubmissao estadoSubmissao);
 }
