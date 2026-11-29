@@ -23,7 +23,7 @@ public class HistoricoSubmissaoResponseDto {
     @JsonProperty("turma")
     private TurmaResumoDto turma;
 
-    @JsonProperty("dataHoraSubmissao")
+    @JsonProperty("data_hora_submissao")
     private LocalDateTime dataHoraSubmissao;
 
     @JsonProperty("versao")
