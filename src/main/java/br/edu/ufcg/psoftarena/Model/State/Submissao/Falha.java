@@ -11,6 +11,16 @@ public class Falha implements EstadoSubmissao {
     }
 
     @Override
+    public boolean possuiResultadoAvaliacao() {
+        return true;
+    }
+
+    @Override
+    public boolean avaliacaoFalhou() {
+        return true;
+    }
+
+    @Override
     public boolean enfileirar(Submissao submissao) {
         submissao.mudarEstado(new EmFila());
         return true;

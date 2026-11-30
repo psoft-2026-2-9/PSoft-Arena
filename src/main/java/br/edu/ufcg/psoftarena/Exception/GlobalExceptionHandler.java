@@ -30,6 +30,12 @@ public class GlobalExceptionHandler {
                 ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, exception.getMessage()));
     }
 
+    @ExceptionHandler(RequisicaoInvalidaException.class)
+    public ResponseEntity<ProblemDetail> tratarRequisicaoInvalida(RequisicaoInvalidaException exception) {
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(
+                ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, exception.getMessage()));
+    }
+
     @ExceptionHandler(RegraNegocioException.class)
     public ResponseEntity<ProblemDetail> tratarRegraNegocio(RegraNegocioException exception) {
         return ResponseEntity.status(HttpStatus.CONFLICT).body(
