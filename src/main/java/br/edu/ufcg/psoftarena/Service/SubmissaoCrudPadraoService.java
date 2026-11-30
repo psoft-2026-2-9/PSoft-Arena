@@ -250,13 +250,7 @@ public class SubmissaoCrudPadraoService implements SubmissaoCrudService {
 
     private SubmissaoDetalheResponseDto toDetalheResponse(Submissao submissao, Double nota) {
         return SubmissaoDetalheResponseDto.builder()
-                .id(submissao.getId())
-                .atividade(toAtividadeResumo(submissao.getAtividade()))
-                .turma(modelMapper.map(submissao.getAtividade().getTurma(), TurmaResumoDto.class))
-                .dataHoraSubmissao(submissao.getDataHoraSubmissao())
-                .versao(submissao.getVersao())
-                .status(submissao.getEstadoSubmissao().getCodigo())
-                .nota(nota)
+                .historico(toHistoricoResponse(submissao, nota))
                 .codigoFonte(submissao.getCodigoFonte())
                 .build();
     }

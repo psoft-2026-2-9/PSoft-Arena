@@ -1,12 +1,11 @@
 package br.edu.ufcg.psoftarena.DTO;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.annotation.JsonUnwrapped;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
-
-import java.time.LocalDateTime;
 
 @Data
 @Builder
@@ -14,26 +13,8 @@ import java.time.LocalDateTime;
 @NoArgsConstructor
 public class SubmissaoDetalheResponseDto {
 
-    @JsonProperty("id")
-    private Long id;
-
-    @JsonProperty("atividade")
-    private AtividadeResumoDto atividade;
-
-    @JsonProperty("turma")
-    private TurmaResumoDto turma;
-
-    @JsonProperty("data_hora_submissao")
-    private LocalDateTime dataHoraSubmissao;
-
-    @JsonProperty("versao")
-    private int versao;
-
-    @JsonProperty("status")
-    private String status;
-
-    @JsonProperty("nota")
-    private Double nota;
+    @JsonUnwrapped
+    private HistoricoSubmissaoResponseDto historico;
 
     //esse dto leva os detalhes do codigo fonte da submissao
     @JsonProperty("codigo_fonte")
