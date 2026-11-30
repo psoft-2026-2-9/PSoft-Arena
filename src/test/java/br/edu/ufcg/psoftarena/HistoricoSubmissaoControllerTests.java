@@ -15,6 +15,8 @@ import br.edu.ufcg.psoftarena.Model.Submissao;
 import br.edu.ufcg.psoftarena.Model.Turma;
 import br.edu.ufcg.psoftarena.Model.State.Atividade.AtividadeAberta;
 import br.edu.ufcg.psoftarena.Model.State.Submissao.Concluida;
+import br.edu.ufcg.psoftarena.Model.State.Submissao.EstadoSubmissao;
+import br.edu.ufcg.psoftarena.Model.State.Submissao.Falha;
 import br.edu.ufcg.psoftarena.Repository.AtividadeRepository;
 import br.edu.ufcg.psoftarena.Repository.AvaliacaoRepository;
 import br.edu.ufcg.psoftarena.Repository.EstrategiaRepository;
@@ -104,6 +106,8 @@ public class HistoricoSubmissaoControllerTests {
     Estudante outroEstudante;
     Atividade atividadeA;
     Atividade atividadeB;
+    Problema problema;
+    Estrategia estrategia;
 
     @BeforeEach
     void setUp() {
@@ -114,10 +118,10 @@ public class HistoricoSubmissaoControllerTests {
         matricular(estudante);
         matricular(outroEstudante);
 
-        Problema problema = salvarProblema();
-        Estrategia estrategia = salvarEstrategia();
-        atividadeA = salvarAtividade(problema, estrategia, "Atividade A");
-        atividadeB = salvarAtividade(problema, estrategia, "Atividade B");
+        problema = salvarProblema();
+        estrategia = salvarEstrategia();
+        atividadeA = salvarAtividade(turma, problema, estrategia, "Atividade A");
+        atividadeB = salvarAtividade(turma, problema, estrategia, "Atividade B");
     }
 
     @AfterEach
@@ -140,8 +144,12 @@ public class HistoricoSubmissaoControllerTests {
     }
 
     Turma salvarTurma() {
+        return salvarTurma("Turma A");
+    }
+
+    Turma salvarTurma(String nome) {
         return turmaRepository.save(Turma.builder()
-                .nome("Turma A")
+                .nome(nome)
                 .codigo("TURMA-HIST-" + contador.incrementAndGet())
                 .periodoLetivo("2026.2")
                 .professor(professor)
@@ -159,8 +167,12 @@ public class HistoricoSubmissaoControllerTests {
     }
 
     void matricular(Estudante estudanteParaMatricular) {
-        turma.getEstudantes().add(estudanteParaMatricular);
-        turmaRepository.saveAndFlush(turma);
+        matricular(turma, estudanteParaMatricular);
+    }
+
+    void matricular(Turma turmaDaMatricula, Estudante estudanteParaMatricular) {
+        turmaDaMatricula.getEstudantes().add(estudanteParaMatricular);
+        turmaRepository.saveAndFlush(turmaDaMatricula);
     }
 
     Problema salvarProblema() {
@@ -182,13 +194,13 @@ public class HistoricoSubmissaoControllerTests {
                 .build());
     }
 
-    Atividade salvarAtividade(Problema problema, Estrategia estrategia, String titulo) {
+    Atividade salvarAtividade(Turma turmaDaAtividade, Problema problema, Estrategia estrategia, String titulo) {
         return atividadeRepository.save(Atividade.builder()
                 .titulo(titulo)
                 .descricao("Descrição da " + titulo)
                 .prazo(LocalDateTime.now().plusDays(7))
                 .status(new AtividadeAberta())
-                .turma(turma)
+                .turma(turmaDaAtividade)
                 .problema(problema)
                 .estrategia(estrategia)
                 .llmModelo("grok-2")
@@ -227,11 +239,23 @@ public class HistoricoSubmissaoControllerTests {
     }
 
     String uriHistorico(Long estudanteId) {
-        return "/submissoes/estudante/" + estudanteId;
+        return "/estudantes/" + estudanteId + "/submissoes";
     }
 
-    String uriDetalhe(Long submissaoId, Long estudanteId) {
-        return "/submissoes/" + submissaoId + "/estudante/" + estudanteId;
+    String uriDetalhe(Long estudanteId, Long submissaoId) {
+        return uriHistorico(estudanteId) + "/" + submissaoId;
+    }
+
+    Submissao mudarEstado(Long submissaoId, EstadoSubmissao estado) {
+        Submissao submissao = submissaoRepository.findById(submissaoId).orElseThrow();
+        submissao.mudarEstado(estado);
+        return submissaoRepository.saveAndFlush(submissao);
+    }
+
+    void reprocessar(Atividade atividade, Long submissaoId, Long professorId) throws Exception {
+        driver.perform(post("/atividades/" + atividade.getId() + "/submissoes/" + submissaoId + "/reprocessar")
+                        .param("professorId", professorId.toString()))
+                .andExpect(status().isAccepted());
     }
 
     @Test
@@ -292,7 +316,7 @@ public class HistoricoSubmissaoControllerTests {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].nota").value(nullValue()));
 
-        driver.perform(get(uriDetalhe(submissao.getId(), estudante.getId())))
+        driver.perform(get(uriDetalhe(estudante.getId(), submissao.getId())))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.nota").value(nullValue()));
     }
@@ -323,7 +347,7 @@ public class HistoricoSubmissaoControllerTests {
         SubmissaoResponseDto submissao = submeter(atividadeA, estudante, "código detalhado");
         salvarAvaliacao(submissao.getId(), 8.5);
 
-        driver.perform(get(uriDetalhe(submissao.getId(), estudante.getId())))
+        driver.perform(get(uriDetalhe(estudante.getId(), submissao.getId())))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(submissao.getId()))
                 .andExpect(jsonPath("$.atividade.id").value(atividadeA.getId()))
@@ -342,7 +366,7 @@ public class HistoricoSubmissaoControllerTests {
     void naoDeveRetornarDetalheDeOutroEstudante() throws Exception {
         SubmissaoResponseDto submissao = submeter(atividadeA, estudante, CODIGO_FONTE);
 
-        driver.perform(get(uriDetalhe(submissao.getId(), outroEstudante.getId())))
+        driver.perform(get(uriDetalhe(outroEstudante.getId(), submissao.getId())))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.detail").value("Submissão não encontrada"));
     }
@@ -350,7 +374,7 @@ public class HistoricoSubmissaoControllerTests {
     @Test
     @DisplayName("Retorna 404 para submissão inexistente")
     void deveRetornar404ParaSubmissaoInexistente() throws Exception {
-        driver.perform(get(uriDetalhe(999L, estudante.getId())))
+        driver.perform(get(uriDetalhe(estudante.getId(), 999L)))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.detail").value("Submissão não encontrada"));
     }
@@ -369,9 +393,100 @@ public class HistoricoSubmissaoControllerTests {
                 .andExpect(jsonPath("$[1].id").value(versao1.getId()))
                 .andExpect(jsonPath("$[1].versao").value(1));
 
-        driver.perform(get(uriDetalhe(versao1.getId(), estudante.getId())))
+        driver.perform(get(uriDetalhe(estudante.getId(), versao1.getId())))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.versao").value(1))
                 .andExpect(jsonPath("$.codigo_fonte").value("código v1"));
+    }
+
+    @Test
+    @DisplayName("Lista submissões de atividades de duas turmas do estudante")
+    void deveListarSubmissoesDeDuasTurmas() throws Exception {
+        Turma turmaB = salvarTurma("Turma B");
+        matricular(turmaB, estudante);
+        Atividade atividadeC = salvarAtividade(turmaB, problema, estrategia, "Atividade C");
+
+        SubmissaoResponseDto submissaoA = submeter(atividadeA, estudante, "código turma A");
+        SubmissaoResponseDto submissaoC = submeter(atividadeC, estudante, "código turma B");
+
+        driver.perform(get(uriHistorico(estudante.getId())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0].id").value(submissaoC.getId()))
+                .andExpect(jsonPath("$[0].atividade.titulo").value("Atividade C"))
+                .andExpect(jsonPath("$[0].turma.id").value(turmaB.getId()))
+                .andExpect(jsonPath("$[1].id").value(submissaoA.getId()))
+                .andExpect(jsonPath("$[1].atividade.titulo").value("Atividade A"))
+                .andExpect(jsonPath("$[1].turma.id").value(turma.getId()));
+    }
+
+    @Test
+    @DisplayName("Retorna submissão em FALHA com nota nula")
+    void deveRetornarSubmissaoEmFalhaComNotaNula() throws Exception {
+        SubmissaoResponseDto submissao = submeter(atividadeA, estudante, CODIGO_FONTE);
+        mudarEstado(submissao.getId(), new Falha());
+
+        driver.perform(get(uriHistorico(estudante.getId())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].status").value("FALHA"))
+                .andExpect(jsonPath("$[0].nota").value(nullValue()));
+
+        driver.perform(get(uriDetalhe(estudante.getId(), submissao.getId())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("FALHA"))
+                .andExpect(jsonPath("$.nota").value(nullValue()))
+                .andExpect(jsonPath("$.codigo_fonte").value(CODIGO_FONTE));
+    }
+
+    @Test
+    @DisplayName("Estudante removido da turma continua vendo o próprio histórico")
+    void deveManterHistoricoAposRemocaoDaTurma() throws Exception {
+        SubmissaoResponseDto submissao = submeter(atividadeA, estudante, CODIGO_FONTE);
+        turma.getEstudantes().remove(estudante);
+        turmaRepository.saveAndFlush(turma);
+
+        driver.perform(get(uriHistorico(estudante.getId())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].id").value(submissao.getId()));
+
+        driver.perform(get(uriDetalhe(estudante.getId(), submissao.getId())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(submissao.getId()))
+                .andExpect(jsonPath("$.codigo_fonte").value(CODIGO_FONTE));
+    }
+
+    @Test
+    @DisplayName("Submissão reprocessada continua como uma única entrada no histórico")
+    void deveManterSubmissaoReprocessadaComoUnicaEntrada() throws Exception {
+        SubmissaoResponseDto submissao = submeter(atividadeA, estudante, CODIGO_FONTE);
+        mudarEstado(submissao.getId(), new Falha());
+
+        reprocessar(atividadeA, submissao.getId(), professor.getId());
+
+        driver.perform(get(uriHistorico(estudante.getId())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].id").value(submissao.getId()))
+                .andExpect(jsonPath("$[0].versao").value(1))
+                .andExpect(jsonPath("$[0].status").value("EMFILA"));
+    }
+
+    @Test
+    @DisplayName("Histórico permanece acessível com turma encerrada")
+    void deveManterHistoricoComTurmaEncerrada() throws Exception {
+        SubmissaoResponseDto submissao = submeter(atividadeA, estudante, CODIGO_FONTE);
+        turma.setStatus(StatusTurma.ENCERRADA);
+        turmaRepository.saveAndFlush(turma);
+
+        driver.perform(get(uriHistorico(estudante.getId())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].turma.status").value("ENCERRADA"));
+
+        driver.perform(get(uriDetalhe(estudante.getId(), submissao.getId())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(submissao.getId()))
+                .andExpect(jsonPath("$.turma.status").value("ENCERRADA"));
     }
 }
