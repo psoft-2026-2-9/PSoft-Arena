@@ -12,25 +12,24 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
-import org.springframework.web.bind.annotation.RequestParam;
 
 
 @RestController
-@RequestMapping(value = "/submissoes", produces = MediaType.APPLICATION_JSON_VALUE)
+@RequestMapping(value = "/estudantes/{estudanteId}/submissoes", produces = MediaType.APPLICATION_JSON_VALUE)
 public class HistoricoSubmissaoController {
    
     @Autowired 
     SubmissaoCrudService submissaoCrudService;
 
-    @GetMapping("/estudante/{estudanteId}")
+    @GetMapping
      public ResponseEntity<List<HistoricoSubmissaoResponseDto>> listarHistorico(
             @PathVariable Long estudanteId) {
         return ResponseEntity.ok(submissaoCrudService.listarHistoricoSubmissoes(estudanteId));
     }
 
-    @GetMapping("/{submissaoId}/estudante/{estudanteId}")
+    @GetMapping("/{submissaoId}")
     public ResponseEntity<SubmissaoDetalheResponseDto> consultarDetalhe(
-            @PathVariable Long submissaoId, @PathVariable Long estudanteId) {
+            @PathVariable Long estudanteId, @PathVariable Long submissaoId) {
         return ResponseEntity.ok(submissaoCrudService.consultarDetalheSubmissao(submissaoId, estudanteId));
     }
     
