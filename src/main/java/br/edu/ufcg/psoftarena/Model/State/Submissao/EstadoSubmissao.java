@@ -20,5 +20,13 @@ public interface EstadoSubmissao {
         return false;
     }
 
+    default boolean possuiResultadoAvaliacao() {
+        return false;
+    }
+
+    default boolean avaliacaoFalhou() {
+        return false;
+    }
+
     String getCodigo();
 }

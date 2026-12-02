@@ -62,4 +62,8 @@ public class Turma {
     public boolean estaAtiva() {
         return status == StatusTurma.ATIVA;
     }
+
+    public boolean temComoResponsavel(Professor outroProfessor) {
+        return professor != null && outroProfessor != null && professor.getId() == outroProfessor.getId();
+    }
 }

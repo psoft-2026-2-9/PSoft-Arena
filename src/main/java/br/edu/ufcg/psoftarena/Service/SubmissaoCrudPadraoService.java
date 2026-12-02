@@ -158,9 +158,7 @@ public class SubmissaoCrudPadraoService implements SubmissaoCrudService {
     public SubmissaoResponseDto reprocessarSubmissao(Long atividadeId, Long submissaoId, Long professorId) {
         Professor professor = getExistingProfessor(professorId);
         Atividade atividade = getExistingAtividade(atividadeId);
-        Professor professorResponsavel = atividade.getTurma().getProfessor();
-
-        if (professorResponsavel == null || professorResponsavel.getId() != professor.getId()) {
+        if (!atividade.getTurma().temComoResponsavel(professor)) {
             throw new ProfessorNaoResponsavelPelaTurmaException();
         }
 
