@@ -31,6 +31,7 @@ public class SubmissaoStateTests {
 
     final Map<String, String> transicoesValidas = Map.of(
             "SUBMETIDA:enfileirar", "EMFILA",
+             "FALHA:enfileirar", "EMFILA",
             "EMFILA:processar", "PROCESSANDO",
             "PROCESSANDO:concluir", "CONCLUIDA",
             "PROCESSANDO:falhar", "FALHA");
@@ -101,5 +102,20 @@ public class SubmissaoStateTests {
         assertThrows(NullPointerException.class, () -> submissao.mudarEstado(null));
         assertThrows(NullPointerException.class, () -> Submissao.builder().estadoSubmissao(null).build());
         assertEquals("SUBMETIDA", submissao.getEstadoSubmissao().getCodigo());
+    }
+
+    @Test
+    @DisplayName("Somente Concluída e Falha possuem resultado de avaliação, e só Falha indica falha")
+    void testResultadoDisponivelPorEstado() {
+        List<EstadoSubmissao> semResultado = List.of(new Submetida(), new EmFila(), new Processando());
+        semResultado.forEach(estado -> {
+            assertFalse(estado.possuiResultadoAvaliacao(), estado.getCodigo());
+            assertFalse(estado.avaliacaoFalhou(), estado.getCodigo());
+        });
+
+        assertTrue(new Concluida().possuiResultadoAvaliacao());
+        assertFalse(new Concluida().avaliacaoFalhou());
+        assertTrue(new Falha().possuiResultadoAvaliacao());
+        assertTrue(new Falha().avaliacaoFalhou());
     }
 }
