@@ -16,6 +16,7 @@ import br.edu.ufcg.psoftarena.Repository.ResultadoModeloRepository;
 import br.edu.ufcg.psoftarena.Repository.SubmissaoRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.crypto.encrypt.TextEncryptor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -59,7 +60,7 @@ public class AvaliacaoPadraoService implements AvaliacaoService {
     SubmissaoCrudService submissaoCrudService;
 
     @Autowired
-    NotificadorEstudante notificadorEstudante;
+    ApplicationEventPublisher eventPublisher;
 
     @Autowired
     MontadorResultadoAvaliacao montadorResultadoAvaliacao;
@@ -76,7 +77,7 @@ public class AvaliacaoPadraoService implements AvaliacaoService {
             transactionTemplate.executeWithoutResult(status -> registrarResultado(submissao, resultados));
         } catch (RuntimeException e) {
             log.error("Falha inesperada ao avaliar a submissão {}", submissaoId, e);
-            estadoSubmissaoService.falhar(getExistingSubmissao(submissaoId));
+            registrarFalhaInesperada(submissaoId, e);
         }
     }
 
@@ -132,14 +133,39 @@ public class AvaliacaoPadraoService implements AvaliacaoService {
 
         if (resultados.stream().allMatch(ResultadoModelo::isSucesso)) {
             avaliacaoRepository.save(Avaliacao.compor(submissao, resultados));
-            estadoSubmissaoService.concluir(submissao);
-            notificadorEstudante.notificar(submissao.getEstudante(),
-                    "resultado da avaliação disponível para a submissão " + submissao.getId());
-        } else {
-            estadoSubmissaoService.falhar(submissao);
-            notificadorEstudante.notificar(submissao.getEstudante(),
-                    "resultado da avaliação (falha) disponível para a submissão " + submissao.getId());
+            if (estadoSubmissaoService.concluir(submissao)) {
+                publicarResultadoDisponivel(submissao, false);
+            }
+        } else if (estadoSubmissaoService.falhar(submissao)) {
+            publicarResultadoDisponivel(submissao, true);
         }
+    }
+
+    private void registrarFalhaInesperada(Long submissaoId, RuntimeException e) {
+        transactionTemplate.executeWithoutResult(status -> {
+            Submissao submissao = getExistingSubmissao(submissaoId);
+
+            if (!estadoSubmissaoService.falhar(submissao)) {
+                log.warn("Submissão {} não estava em processamento ao registrar a falha inesperada",
+                        submissaoId);
+                return;
+            }
+
+            resultadoModeloRepository.save(ResultadoModelo.builder()
+                    .submissao(submissao)
+                    .modelo(submissao.getAtividade().getLlmModelo())
+                    .sucesso(false)
+                    .erro("Falha inesperada: " + e)
+                    .dataHora(LocalDateTime.now())
+                    .build());
+
+            publicarResultadoDisponivel(submissao, true);
+        });
+    }
+
+    private void publicarResultadoDisponivel(Submissao submissao, boolean falha) {
+        eventPublisher.publishEvent(
+                new ResultadoDisponivelEvent(submissao.getId(), submissao.getEstudante(), falha));
     }
 
     private Submissao getExistingSubmissao(Long id) {
