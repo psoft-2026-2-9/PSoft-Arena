@@ -6,4 +6,9 @@ public class Concluida implements EstadoSubmissao {
     public String getCodigo() {
         return "CONCLUIDA";
     }
+
+    @Override
+    public boolean possuiResultadoAvaliacao() {
+        return true;
+    }
 }

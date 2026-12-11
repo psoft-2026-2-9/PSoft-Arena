@@ -9,6 +9,13 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
+    @ExceptionHandler(ProfessorNaoResponsavelPelaTurmaException.class)
+    public ResponseEntity<ProblemDetail> tratarProfessorNaoResponsavelPelaTurma(
+            ProfessorNaoResponsavelPelaTurmaException exception) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(
+                ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, exception.getMessage()));
+    }
+
     @ExceptionHandler(EstudanteNaoPertenceTurmaException.class)
     public ResponseEntity<ProblemDetail> tratarEstudanteNaoPertenceTurma(
             EstudanteNaoPertenceTurmaException exception) {
@@ -21,6 +28,12 @@ public class GlobalExceptionHandler {
             RecursoNaoEncontradoException exception) {
         return ResponseEntity.status(HttpStatus.NOT_FOUND).body(
                 ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, exception.getMessage()));
+    }
+
+    @ExceptionHandler(RequisicaoInvalidaException.class)
+    public ResponseEntity<ProblemDetail> tratarRequisicaoInvalida(RequisicaoInvalidaException exception) {
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(
+                ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, exception.getMessage()));
     }
 
     @ExceptionHandler(RegraNegocioException.class)

@@ -90,6 +90,10 @@ public class Atividade {
         return status.aceitaSubmissao();
     }
 
+    public boolean estaConcluida() {
+        return !status.aceitaSubmissao();
+    }
+
     public boolean prazoEncerrado(LocalDateTime momento) {
         return momento.isAfter(prazo);
     }

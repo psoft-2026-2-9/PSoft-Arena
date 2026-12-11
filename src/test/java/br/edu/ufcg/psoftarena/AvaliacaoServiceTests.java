@@ -2,6 +2,7 @@ package br.edu.ufcg.psoftarena;
 
 import br.edu.ufcg.psoftarena.Client.ClienteLlm;
 import br.edu.ufcg.psoftarena.Client.ConfiguracaoLlm;
+import br.edu.ufcg.psoftarena.DTO.ResultadoAvaliacaoResponseDto;
 import br.edu.ufcg.psoftarena.ENUM.StatusProblema;
 import br.edu.ufcg.psoftarena.ENUM.StatusTurma;
 import br.edu.ufcg.psoftarena.ENUM.TipoEstrategia;
@@ -51,6 +52,7 @@ import java.util.concurrent.atomic.AtomicLong;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -223,6 +225,8 @@ public class AvaliacaoServiceTests {
         String prefixo = "Notificação ao estudante " + estudante.getId() + ": submissão " + submissao.getId();
         assertTrue(output.getOut().contains(prefixo + " - EMFILA -> PROCESSANDO"));
         assertTrue(output.getOut().contains(prefixo + " - PROCESSANDO -> CONCLUIDA"));
+        assertTrue(output.getOut().contains("Notificação ao estudante " + estudante.getId()
+                + ": resultado da avaliação disponível para a submissão " + submissao.getId()));
     }
 
     @Test
@@ -256,7 +260,7 @@ public class AvaliacaoServiceTests {
 
     @Test
     @DisplayName("Erro na API do modelo resulta em Falha e registra o erro do modelo")
-    void testFalhaNaApiDoModelo() {
+    void testFalhaNaApiDoModelo(CapturedOutput output) {
         when(clienteLlm.enviarPrompt(any(), anyString()))
                 .thenThrow(new FalhaAvaliacaoException("Falha na comunicação com o modelo grok-2: 500"));
         Submissao submissao = salvarSubmissao(new EmFila());
@@ -271,6 +275,8 @@ public class AvaliacaoServiceTests {
         assertEquals("Falha na comunicação com o modelo grok-2: 500", resultados.getFirst().getErro());
         assertNull(resultados.getFirst().getNota());
         assertEquals(List.of("EMFILA->PROCESSANDO", "PROCESSANDO->FALHA"), transicoes(submissao.getId()));
+        assertTrue(output.getOut().contains("Notificação ao estudante " + estudante.getId()
+                + ": resultado da avaliação (falha) disponível para a submissão " + submissao.getId()));
     }
 
     @Test
@@ -289,7 +295,7 @@ public class AvaliacaoServiceTests {
     }
 
     @Test
-    @DisplayName("Erro inesperado registra ID e exceção completa e altera a submissão para Falha")
+    @DisplayName("Erro inesperado registra resultado de falha consultável, notifica e altera a submissão para Falha")
     void testErroInesperadoResultaEmFalha(CapturedOutput output) {
         when(clienteLlm.enviarPrompt(any(), anyString())).thenThrow(
                 new IllegalStateException("erro inesperado", new IllegalArgumentException("causa original")));
@@ -299,10 +305,29 @@ public class AvaliacaoServiceTests {
 
         assertEquals("FALHA", estadoAtual(submissao.getId()));
         assertTrue(avaliacaoRepository.findBySubmissaoId(submissao.getId()).isEmpty());
+
+        List<ResultadoModelo> resultados = resultadoModeloRepository.findBySubmissaoIdOrderByIdAsc(submissao.getId());
+        assertEquals(1, resultados.size());
+        assertFalse(resultados.getFirst().isSucesso());
+        assertEquals("grok-2", resultados.getFirst().getModelo());
+        assertNotNull(resultados.getFirst().getDataHora());
+        assertTrue(resultados.getFirst().getErro().contains("erro inesperado"));
+
         assertEquals(List.of("EMFILA->PROCESSANDO", "PROCESSANDO->FALHA"), transicoes(submissao.getId()));
         assertTrue(output.getAll().contains("Falha inesperada ao avaliar a submissão " + submissao.getId()));
         assertTrue(output.getAll().contains("java.lang.IllegalStateException: erro inesperado"));
         assertTrue(output.getAll().contains("Caused by: java.lang.IllegalArgumentException: causa original"));
+        assertTrue(output.getAll().contains("Notificação ao estudante " + estudante.getId()
+                + ": resultado da avaliação (falha) disponível para a submissão " + submissao.getId()));
+
+        ResultadoAvaliacaoResponseDto resultado = avaliacaoService.consultarResultado(
+                atividade.getId(), submissao.getId(), estudante.getId());
+        assertEquals("FALHA", resultado.getSituacao());
+        assertNull(resultado.getNota());
+        assertNull(resultado.getJustificativa());
+        assertTrue(resultado.getEvidencias().isEmpty());
+        assertNotNull(resultado.getDataHoraAvaliacao());
+        assertTrue(resultado.getErros().stream().anyMatch(erro -> erro.contains("erro inesperado")));
     }
 
     @Test
