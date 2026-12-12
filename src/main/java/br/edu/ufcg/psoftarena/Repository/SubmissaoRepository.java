@@ -40,4 +40,7 @@ public interface SubmissaoRepository extends JpaRepository<Submissao, Long> {
     @EntityGraph(attributePaths = {"estudante"})
     List<Submissao> findByAtividadeIdAndEstadoSubmissaoOrderByEstudanteNomeAscEstudanteIdAscVersaoDesc(
             Long atividadeId, EstadoSubmissao estadoSubmissao);
+
+    @EntityGraph(attributePaths = {"estudante", "atividade"})
+    List<Submissao> findByAtividadeTurmaId(Long turmaId);
 }
