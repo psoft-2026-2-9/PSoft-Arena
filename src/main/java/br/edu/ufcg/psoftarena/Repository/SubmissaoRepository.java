@@ -30,6 +30,10 @@ public interface SubmissaoRepository extends JpaRepository<Submissao, Long> {
     @EntityGraph(attributePaths = {"atividade", "atividade.turma"})
     Optional<Submissao> findByIdAndEstudanteId(Long id, Long estudanteId);
 
+    @EntityGraph(attributePaths = {"atividade"})
+    List<Submissao> findByEstudanteIdAndAtividadeTurmaIdOrderByAtividadeIdAscVersaoDesc(
+            Long estudanteId, Long turmaId);
+
     @EntityGraph(attributePaths = {"estudante"})
     List<Submissao> findByAtividadeIdOrderByEstudanteNomeAscEstudanteIdAscVersaoDesc(Long atividadeId);
 
