@@ -24,7 +24,6 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.stream.Collectors;
 
 @Service
 public class SubmissaoProfessorPadraoService implements SubmissaoProfessorService {
@@ -58,7 +57,7 @@ public class SubmissaoProfessorPadraoService implements SubmissaoProfessorServic
                 : submissaoRepository.findByAtividadeIdAndEstadoSubmissaoOrderByEstudanteNomeAscEstudanteIdAscVersaoDesc(
                         atividadeId, converterStatus(status));
 
-        Map<Long, Double> notasPorSubmissao = buscarNotas(submissoes);
+        Map<Long, Double> notasPorSubmissao = avaliacaoRepository.buscarNotas(submissoes);
 
         return submissoes.stream()
                 .map(submissao -> toResponse(submissao, notasPorSubmissao.get(submissao.getId())))
@@ -100,16 +99,6 @@ public class SubmissaoProfessorPadraoService implements SubmissaoProfessorServic
         return EstadoSubmissaoConverter.buscarPorCodigo(status.trim().toUpperCase(Locale.ROOT))
                 .orElseThrow(() -> new RequisicaoInvalidaException("Status inválido: " + status
                         + ". Valores aceitos: " + String.join(", ", EstadoSubmissaoConverter.codigosValidos())));
-    }
-
-    private Map<Long, Double> buscarNotas(List<Submissao> submissoes) {
-        if (submissoes.isEmpty()) {
-            return Map.of();
-        }
-
-        List<Long> submissaoIds = submissoes.stream().map(Submissao::getId).toList();
-        return avaliacaoRepository.findBySubmissaoIdIn(submissaoIds).stream()
-                .collect(Collectors.toMap(avaliacao -> avaliacao.getSubmissao().getId(), Avaliacao::getNota));
     }
 
     private SubmissaoAtividadeResponseDto toResponse(Submissao submissao, Double nota) {
