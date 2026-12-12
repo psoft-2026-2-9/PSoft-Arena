@@ -4,14 +4,15 @@ import br.edu.ufcg.psoftarena.DTO.AtividadeResumoDto;
 import br.edu.ufcg.psoftarena.DTO.DesempenhoAtividadeEstudanteResponseDto;
 import br.edu.ufcg.psoftarena.DTO.DesempenhoEstudanteTurmaResponseDto;
 import br.edu.ufcg.psoftarena.DTO.EstudanteResponseDto;
-import br.edu.ufcg.psoftarena.DTO.ResultadoAvaliacaoResponseDto;
 import br.edu.ufcg.psoftarena.DTO.TurmaResumoDto;
 import br.edu.ufcg.psoftarena.Exception.RecursoNaoEncontradoException;
 import br.edu.ufcg.psoftarena.Model.Atividade;
 import br.edu.ufcg.psoftarena.Model.Estudante;
+import br.edu.ufcg.psoftarena.Model.State.Submissao.Concluida;
 import br.edu.ufcg.psoftarena.Model.Submissao;
 import br.edu.ufcg.psoftarena.Model.Turma;
 import br.edu.ufcg.psoftarena.Repository.AtividadeRepository;
+import br.edu.ufcg.psoftarena.Repository.AvaliacaoRepository;
 import br.edu.ufcg.psoftarena.Repository.EstudanteRepository;
 import br.edu.ufcg.psoftarena.Repository.SubmissaoRepository;
 import br.edu.ufcg.psoftarena.Repository.TurmaRepository;
@@ -46,7 +47,7 @@ public class DesempenhoEstudantePadraoService implements DesempenhoEstudanteServ
     TurmaCrudService turmaCrudService;
 
     @Autowired
-    MontadorResultadoAvaliacao montadorResultadoAvaliacao;
+    AvaliacaoRepository avaliacaoRepository;
 
     @Autowired
     ModelMapper modelMapper;
@@ -65,9 +66,10 @@ public class DesempenhoEstudantePadraoService implements DesempenhoEstudanteServ
         Map<Long, List<Submissao>> submissoesPorAtividade = submissoes.stream()
                 .collect(Collectors.groupingBy(submissao -> submissao.getAtividade().getId()));
 
+        Map<Long, Double> notasPorSubmissao = avaliacaoRepository.buscarNotas(submissoes);
         List<DesempenhoAtividadeEstudanteResponseDto> desempenhos = atividades.stream()
                 .map(atividade -> toDesempenho(
-                        atividade, submissoesPorAtividade.getOrDefault(atividade.getId(), List.of())))
+                        atividade, submissoesPorAtividade.getOrDefault(atividade.getId(), List.of()), notasPorSubmissao))
                 .toList();
 
         List<Double> notas = desempenhos.stream()
@@ -101,13 +103,13 @@ public class DesempenhoEstudantePadraoService implements DesempenhoEstudanteServ
     }
 
     private DesempenhoAtividadeEstudanteResponseDto toDesempenho(
-            Atividade atividade, List<Submissao> submissoes) {
+            Atividade atividade, List<Submissao> submissoes, Map<Long, Double> notasPorSubmissao) {
         Submissao ultimaSubmissao = submissoes.stream()
                 .max(Comparator.comparingInt(Submissao::getVersao))
                 .orElse(null);
 
         Submissao ultimaConcluida = submissoes.stream()
-                .filter(submissao -> "CONCLUIDA".equals(submissao.getEstadoSubmissao().getCodigo()))
+                .filter(submissao -> submissao.getEstadoSubmissao() instanceof Concluida)
                 .max(Comparator.comparingInt(Submissao::getVersao))
                 .orElse(null);
 
@@ -120,23 +122,8 @@ public class DesempenhoEstudantePadraoService implements DesempenhoEstudanteServ
                 .situacaoUltimaSubmissao(ultimaSubmissao == null
                         ? null
                         : ultimaSubmissao.getEstadoSubmissao().getCodigo())
-                .nota(notaDaSubmissao(ultimaConcluida))
+                .nota(ultimaConcluida == null ? null : notasPorSubmissao.get(ultimaConcluida.getId()))
                 .build();
-    }
-
-    private Double notaDaSubmissao(Submissao submissao) {
-        if (submissao == null) {
-            return null;
-        }
-
-        try {
-            return montadorResultadoAvaliacao.montar(submissao)
-                    .filter(resultado -> "CONCLUIDA".equals(resultado.getSituacao()))
-                    .map(ResultadoAvaliacaoResponseDto::getNota)
-                    .orElse(null);
-        } catch (RecursoNaoEncontradoException exception) {
-            return null;
-        }
     }
 
     private double arredondar(double valor) {
