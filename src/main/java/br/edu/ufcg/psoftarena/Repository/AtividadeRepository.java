@@ -11,6 +11,8 @@ public interface AtividadeRepository extends JpaRepository<Atividade, Long> {
 
     boolean existsByProblemaId(Long problemaId);
 
+    boolean existsByModelosAdicionaisId(Long modeloLlmId);
+
     List<Atividade> findByTurmaIdOrderByPrazoAscIdAsc(Long turmaId);
 
     @Query("""
