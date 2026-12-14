@@ -240,4 +240,36 @@ class AvaliacaoMultiplosModelosTests {
 
         assertTrue(avaliacaoRepository.findBySubmissaoId(submissao.getId()).isEmpty());
     }
+
+    @Test
+    void deveRegistrarFalhaPorModeloQuandoOcorrerExcecaoInesperada() {
+        Submissao submissao = criarSubmissaoComDoisModelos();
+
+        when(clienteLlm.enviarPrompt(
+                argThat((ConfiguracaoLlm cfg) -> cfg != null && "modelo-padrao".equals(cfg.getModelo())),
+                anyString()))
+                .thenReturn("""
+                        {"nota": 8.0, "justificativa": "OK", "evidencias": ["E1"]}
+                        """);
+        when(clienteLlm.enviarPrompt(
+                argThat((ConfiguracaoLlm cfg) -> cfg != null && "modelo-extra".equals(cfg.getModelo())),
+                anyString()))
+                .thenThrow(new IllegalStateException("Erro inesperado de rede"));
+
+        avaliacaoService.avaliarSubmissao(submissao.getId());
+
+        Submissao atualizada = submissaoRepository.findById(submissao.getId()).orElseThrow();
+        assertInstanceOf(Falha.class, atualizada.getEstadoSubmissao());
+
+        List<ResultadoModelo> resultados = resultadoModeloRepository.findBySubmissaoIdOrderByIdAsc(submissao.getId());
+        assertEquals(2, resultados.size());
+        assertEquals("modelo-padrao", resultados.get(0).getModelo());
+        assertTrue(resultados.get(0).isSucesso());
+        assertEquals("modelo-extra", resultados.get(1).getModelo());
+        assertFalse(resultados.get(1).isSucesso());
+        assertTrue(resultados.get(1).getErro().contains("Falha inesperada"));
+        assertTrue(resultados.get(1).getErro().contains("Erro inesperado de rede"));
+
+        assertTrue(avaliacaoRepository.findBySubmissaoId(submissao.getId()).isEmpty());
+    }
 }

@@ -216,10 +216,6 @@ class ModeloLlmControllerTests {
         driver.perform(post("/atividades/{atividadeId}/modelos-llm/{modeloId}", atividade1.getId(), modelo.getId()))
                 .andExpect(status().isConflict());
 
-        // Não permite excluir do cadastro enquanto associado a uma atividade
-        driver.perform(delete("/modelos-llm/{id}", modelo.getId()))
-                .andExpect(status().isConflict());
-
         driver.perform(get("/atividades/{atividadeId}/modelos-llm", atividade1.getId()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.llm_padrao.modelo").value("grok-2"))
@@ -232,6 +228,33 @@ class ModeloLlmControllerTests {
         assertTrue(modeloLlmRepository.existsById(modelo.getId()));
 
         driver.perform(get("/atividades/{atividadeId}/modelos-llm", atividade1.getId()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.llm_padrao.modelo").value("grok-2"))
+                .andExpect(jsonPath("$.modelos_adicionais").isEmpty());
+    }
+
+    @Test
+    void deveDesvincularModeloDasAtividadesAoRemoverDoCadastro() throws Exception {
+        ModeloLlm modelo = salvarModelo("claude-sonnet", "https://api.anthropic.com/v1", "sk-ant");
+        Atividade atividade1 = salvarAtividade("Atividade 1");
+        Atividade atividade2 = salvarAtividade("Atividade 2");
+
+        driver.perform(post("/atividades/{atividadeId}/modelos-llm/{modeloId}", atividade1.getId(), modelo.getId()))
+                .andExpect(status().isCreated());
+        driver.perform(post("/atividades/{atividadeId}/modelos-llm/{modeloId}", atividade2.getId(), modelo.getId()))
+                .andExpect(status().isCreated());
+
+        driver.perform(delete("/modelos-llm/{id}", modelo.getId()))
+                .andExpect(status().isNoContent());
+
+        assertFalse(modeloLlmRepository.existsById(modelo.getId()));
+
+        driver.perform(get("/atividades/{atividadeId}/modelos-llm", atividade1.getId()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.llm_padrao.modelo").value("grok-2"))
+                .andExpect(jsonPath("$.modelos_adicionais").isEmpty());
+
+        driver.perform(get("/atividades/{atividadeId}/modelos-llm", atividade2.getId()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.llm_padrao.modelo").value("grok-2"))
                 .andExpect(jsonPath("$.modelos_adicionais").isEmpty());

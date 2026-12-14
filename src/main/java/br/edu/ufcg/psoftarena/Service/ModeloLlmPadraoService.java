@@ -3,7 +3,7 @@ package br.edu.ufcg.psoftarena.Service;
 import br.edu.ufcg.psoftarena.DTO.ModeloLlmPostPutDto;
 import br.edu.ufcg.psoftarena.DTO.ModeloLlmResponseDto;
 import br.edu.ufcg.psoftarena.Exception.RecursoNaoEncontradoException;
-import br.edu.ufcg.psoftarena.Exception.RegraNegocioException;
+import br.edu.ufcg.psoftarena.Model.Atividade;
 import br.edu.ufcg.psoftarena.Model.ModeloLlm;
 import br.edu.ufcg.psoftarena.Repository.AtividadeRepository;
 import br.edu.ufcg.psoftarena.Repository.ModeloLlmRepository;
@@ -63,8 +63,9 @@ public class ModeloLlmPadraoService implements ModeloLlmService {
     @Transactional
     public void removerModelo(Long id) {
         ModeloLlm modelo = buscarModelo(id);
-        if (atividadeRepository.existsByModelosAdicionaisId(id)) {
-            throw new RegraNegocioException("Modelo de LLM associado a uma atividade não pode ser removido");
+        List<Atividade> atividades = atividadeRepository.findAllByModelosAdicionaisId(id);
+        for (Atividade atividade : atividades) {
+            atividade.removerModeloLlm(modelo);
         }
         modeloLlmRepository.delete(modelo);
     }

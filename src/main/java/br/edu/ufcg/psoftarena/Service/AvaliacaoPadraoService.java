@@ -129,24 +129,24 @@ public class AvaliacaoPadraoService implements AvaliacaoService {
     }
 
     private ResultadoModelo avaliarComModelo(Submissao submissao, ConfiguracaoLlm modelo, String prompt) {
-        ResultadoModelo.ResultadoModeloBuilder resultado = ResultadoModelo.builder()
-                .submissao(submissao)
-                .modelo(modelo.getModelo())
-                .dataHora(LocalDateTime.now());
-
+        LocalDateTime agora = LocalDateTime.now();
         try {
             RespostaLlmDto resposta = interpretadorRespostaLlm.interpretar(clienteLlm.enviarPrompt(modelo, prompt));
-            return resultado
+            return ResultadoModelo.builder()
+                    .submissao(submissao)
+                    .modelo(modelo.getModelo())
+                    .dataHora(agora)
                     .sucesso(true)
                     .nota(resposta.getNota())
                     .justificativa(resposta.getJustificativa())
                     .evidencias(resposta.getEvidencias())
                     .build();
         } catch (FalhaAvaliacaoException e) {
-            return resultado
-                    .sucesso(false)
-                    .erro(e.getMessage())
-                    .build();
+            return criarResultadoFalha(submissao, modelo.getModelo(), e.getMessage(), agora);
+        } catch (RuntimeException e) {
+            log.error("Falha inesperada ao avaliar a submissão {} com o modelo {}",
+                    submissao.getId(), modelo.getModelo(), e);
+            return criarResultadoFalha(submissao, modelo.getModelo(), "Falha inesperada: " + e, agora);
         }
     }
 
@@ -173,16 +173,28 @@ public class AvaliacaoPadraoService implements AvaliacaoService {
                 return;
             }
 
-            resultadoModeloRepository.save(ResultadoModelo.builder()
-                    .submissao(submissao)
-                    .modelo(submissao.getAtividade().getLlmModelo())
-                    .sucesso(false)
-                    .erro("Falha inesperada: " + e)
-                    .dataHora(LocalDateTime.now())
-                    .build());
+            LocalDateTime agora = LocalDateTime.now();
+            String erro = "Falha inesperada: " + e;
+            List<ResultadoModelo> falhas = new ArrayList<>();
+            falhas.add(criarResultadoFalha(submissao, submissao.getAtividade().getLlmModelo(), erro, agora));
+            for (ModeloLlm modeloAdicional : submissao.getAtividade().getModelosAdicionais()) {
+                falhas.add(criarResultadoFalha(submissao, modeloAdicional.getNome(), erro, agora));
+            }
+            resultadoModeloRepository.saveAll(falhas);
 
             publicarResultadoDisponivel(submissao, true);
         });
+    }
+
+    private ResultadoModelo criarResultadoFalha(
+            Submissao submissao, String modelo, String erro, LocalDateTime dataHora) {
+        return ResultadoModelo.builder()
+                .submissao(submissao)
+                .modelo(modelo)
+                .sucesso(false)
+                .erro(erro)
+                .dataHora(dataHora)
+                .build();
     }
 
     private void publicarResultadoDisponivel(Submissao submissao, boolean falha) {
