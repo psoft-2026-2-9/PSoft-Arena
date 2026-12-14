@@ -1,5 +1,6 @@
 package br.edu.ufcg.psoftarena.Controller;
 
+import br.edu.ufcg.psoftarena.DTO.AtividadeModelosLlmResponseDto;
 import br.edu.ufcg.psoftarena.DTO.AtividadePostDto;
 import br.edu.ufcg.psoftarena.DTO.AtividadeResponseDto;
 import br.edu.ufcg.psoftarena.Service.AtividadeCrudService;
@@ -8,6 +9,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -48,5 +50,27 @@ public class AtividadeController {
             @PathVariable Long estudanteId) {
         return ResponseEntity.status(HttpStatus.OK)
                 .body(atividadeService.consultarAtividadeDoEstudante(atividadeId, estudanteId));
+    }
+
+    @PostMapping("/{atividadeId}/modelos-llm/{modeloLlmId}")
+    public ResponseEntity<AtividadeModelosLlmResponseDto> adicionarModeloLlm(
+            @PathVariable Long atividadeId,
+            @PathVariable Long modeloLlmId) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(atividadeService.adicionarModeloLlm(atividadeId, modeloLlmId));
+    }
+
+    @DeleteMapping("/{atividadeId}/modelos-llm/{modeloLlmId}")
+    public ResponseEntity<Void> removerModeloLlm(
+            @PathVariable Long atividadeId,
+            @PathVariable Long modeloLlmId) {
+        atividadeService.removerModeloLlm(atividadeId, modeloLlmId);
+        return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/{atividadeId}/modelos-llm")
+    public ResponseEntity<AtividadeModelosLlmResponseDto> consultarModelosLlm(
+            @PathVariable Long atividadeId) {
+        return ResponseEntity.ok(atividadeService.consultarModelosLlm(atividadeId));
     }
 }

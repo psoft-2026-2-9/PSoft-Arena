@@ -9,6 +9,7 @@ import br.edu.ufcg.psoftarena.Exception.RecursoNaoEncontradoException;
 import br.edu.ufcg.psoftarena.Exception.RegraNegocioException;
 import br.edu.ufcg.psoftarena.Model.Atividade;
 import br.edu.ufcg.psoftarena.Model.Avaliacao;
+import br.edu.ufcg.psoftarena.Model.ModeloLlm;
 import br.edu.ufcg.psoftarena.Model.ResultadoModelo;
 import br.edu.ufcg.psoftarena.Model.Submissao;
 import br.edu.ufcg.psoftarena.Repository.AvaliacaoRepository;
@@ -23,6 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 
 @Slf4j
@@ -73,8 +75,9 @@ public class AvaliacaoPadraoService implements AvaliacaoService {
         }
 
         try {
-            List<ResultadoModelo> resultados = avaliarComModelos(submissao);
-            transactionTemplate.executeWithoutResult(status -> registrarResultado(submissao, resultados));
+            ContextoAvaliacao contexto = transactionTemplate.execute(status -> prepararContexto(submissaoId));
+            List<ResultadoModelo> resultados = avaliarComModelos(contexto);
+            transactionTemplate.executeWithoutResult(status -> registrarResultado(contexto.submissao(), resultados));
         } catch (RuntimeException e) {
             log.error("Falha inesperada ao avaliar a submissão {}", submissaoId, e);
             registrarFalhaInesperada(submissaoId, e);
@@ -91,40 +94,59 @@ public class AvaliacaoPadraoService implements AvaliacaoService {
                 .orElseThrow(() -> new RegraNegocioException("Avaliação ainda não concluída"));
     }
 
-    private List<ResultadoModelo> avaliarComModelos(Submissao submissao) {
+    private record ContextoAvaliacao(Submissao submissao, String prompt, List<ConfiguracaoLlm> modelos) {
+    }
+
+    private ContextoAvaliacao prepararContexto(Long submissaoId) {
+        Submissao submissao = getExistingSubmissao(submissaoId);
         String prompt = montadorPromptAvaliacao.montar(submissao);
-        return modelosDaAtividade(submissao.getAtividade()).stream()
-                .map(modelo -> avaliarComModelo(submissao, modelo, prompt))
+        List<ConfiguracaoLlm> modelos = modelosDaAtividade(submissao.getAtividade());
+        return new ContextoAvaliacao(submissao, prompt, modelos);
+    }
+
+    private List<ResultadoModelo> avaliarComModelos(ContextoAvaliacao contexto) {
+        return contexto.modelos().stream()
+                .map(modelo -> avaliarComModelo(contexto.submissao(), modelo, contexto.prompt()))
                 .toList();
     }
 
     private List<ConfiguracaoLlm> modelosDaAtividade(Atividade atividade) {
-        return List.of(ConfiguracaoLlm.builder()
+        List<ConfiguracaoLlm> modelos = new ArrayList<>();
+        modelos.add(ConfiguracaoLlm.builder()
                 .modelo(atividade.getLlmModelo())
                 .urlApi(atividade.getLlmUrlApi())
                 .chaveApi(textEncryptor.decrypt(atividade.getLlmChaveApiCriptografada()))
                 .build());
+
+        for (ModeloLlm modeloAdicional : atividade.getModelosAdicionais()) {
+            modelos.add(ConfiguracaoLlm.builder()
+                    .modelo(modeloAdicional.getNome())
+                    .urlApi(modeloAdicional.getUrlApi())
+                    .chaveApi(textEncryptor.decrypt(modeloAdicional.getChaveApiCriptografada()))
+                    .build());
+        }
+        return modelos;
     }
 
     private ResultadoModelo avaliarComModelo(Submissao submissao, ConfiguracaoLlm modelo, String prompt) {
-        ResultadoModelo.ResultadoModeloBuilder resultado = ResultadoModelo.builder()
-                .submissao(submissao)
-                .modelo(modelo.getModelo())
-                .dataHora(LocalDateTime.now());
-
+        LocalDateTime agora = LocalDateTime.now();
         try {
             RespostaLlmDto resposta = interpretadorRespostaLlm.interpretar(clienteLlm.enviarPrompt(modelo, prompt));
-            return resultado
+            return ResultadoModelo.builder()
+                    .submissao(submissao)
+                    .modelo(modelo.getModelo())
+                    .dataHora(agora)
                     .sucesso(true)
                     .nota(resposta.getNota())
                     .justificativa(resposta.getJustificativa())
                     .evidencias(resposta.getEvidencias())
                     .build();
         } catch (FalhaAvaliacaoException e) {
-            return resultado
-                    .sucesso(false)
-                    .erro(e.getMessage())
-                    .build();
+            return criarResultadoFalha(submissao, modelo.getModelo(), e.getMessage(), agora);
+        } catch (RuntimeException e) {
+            log.error("Falha inesperada ao avaliar a submissão {} com o modelo {}",
+                    submissao.getId(), modelo.getModelo(), e);
+            return criarResultadoFalha(submissao, modelo.getModelo(), "Falha inesperada: " + e, agora);
         }
     }
 
@@ -151,16 +173,28 @@ public class AvaliacaoPadraoService implements AvaliacaoService {
                 return;
             }
 
-            resultadoModeloRepository.save(ResultadoModelo.builder()
-                    .submissao(submissao)
-                    .modelo(submissao.getAtividade().getLlmModelo())
-                    .sucesso(false)
-                    .erro("Falha inesperada: " + e)
-                    .dataHora(LocalDateTime.now())
-                    .build());
+            LocalDateTime agora = LocalDateTime.now();
+            String erro = "Falha inesperada: " + e;
+            List<ResultadoModelo> falhas = new ArrayList<>();
+            falhas.add(criarResultadoFalha(submissao, submissao.getAtividade().getLlmModelo(), erro, agora));
+            for (ModeloLlm modeloAdicional : submissao.getAtividade().getModelosAdicionais()) {
+                falhas.add(criarResultadoFalha(submissao, modeloAdicional.getNome(), erro, agora));
+            }
+            resultadoModeloRepository.saveAll(falhas);
 
             publicarResultadoDisponivel(submissao, true);
         });
+    }
+
+    private ResultadoModelo criarResultadoFalha(
+            Submissao submissao, String modelo, String erro, LocalDateTime dataHora) {
+        return ResultadoModelo.builder()
+                .submissao(submissao)
+                .modelo(modelo)
+                .sucesso(false)
+                .erro(erro)
+                .dataHora(dataHora)
+                .build();
     }
 
     private void publicarResultadoDisponivel(Submissao submissao, boolean falha) {
