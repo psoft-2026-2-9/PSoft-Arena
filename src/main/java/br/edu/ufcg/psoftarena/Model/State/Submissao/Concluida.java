@@ -11,4 +11,9 @@ public class Concluida implements EstadoSubmissao {
     public boolean possuiResultadoAvaliacao() {
         return true;
     }
+
+    @Override
+    public boolean permiteFeedback() {
+        return true;
+    }
 }
