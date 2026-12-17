@@ -29,4 +29,8 @@ public interface EstadoSubmissao {
     }
 
     String getCodigo();
+
+    default boolean permiteFeedback() {
+        return false;
+    }
 }

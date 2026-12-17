@@ -10,6 +10,7 @@ import br.edu.ufcg.psoftarena.Exception.RegraNegocioException;
 import br.edu.ufcg.psoftarena.Model.Atividade;
 import br.edu.ufcg.psoftarena.Model.Estudante;
 import br.edu.ufcg.psoftarena.Model.Professor;
+import br.edu.ufcg.psoftarena.Model.State.Submissao.Concluida;
 import br.edu.ufcg.psoftarena.Model.Submissao;
 import br.edu.ufcg.psoftarena.Repository.AtividadeRepository;
 import br.edu.ufcg.psoftarena.Repository.ProfessorRepository;
@@ -85,9 +86,7 @@ public class DesempenhoAtividadePadraoService implements DesempenhoAtividadeServ
         return DesempenhoAtividadeResponseDto.builder()
                 .quantidadeEstudantes(estudantes.size())
                 .quantidadeEstudantesSubmeteram(submissoesPorEstudante.size())
-                .quantidadeAvaliacoesConcluidas((int) desempenhos.stream()
-                        .filter(desempenho -> "CONCLUIDA".equals(desempenho.getStatus()))
-                        .count())
+                .quantidadeAvaliacoesConcluidas(notas.size())
                 .mediaNotas(notas.isEmpty() ? null : arredondar(estatisticas.getAverage()))
                 .maiorNota(notas.isEmpty() ? null : estatisticas.getMax())
                 .menorNota(notas.isEmpty() ? null : estatisticas.getMin())
@@ -126,7 +125,7 @@ public class DesempenhoAtividadePadraoService implements DesempenhoAtividadeServ
 
     private Submissao escolherSubmissao(List<Submissao> submissoes) {
         Optional<Submissao> concluida = submissoes.stream()
-                .filter(submissao -> "CONCLUIDA".equals(submissao.getEstadoSubmissao().getCodigo()))
+                .filter(submissao -> submissao.getEstadoSubmissao() instanceof Concluida)
                 .max(Comparator.comparingInt(Submissao::getVersao));
 
         return concluida.orElseGet(() -> submissoes.stream()

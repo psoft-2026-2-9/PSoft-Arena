@@ -3,15 +3,19 @@ package br.edu.ufcg.psoftarena.Service;
 import br.edu.ufcg.psoftarena.Exception.RecursoNaoEncontradoException;
 import br.edu.ufcg.psoftarena.Exception.RegraNegocioException;
 
+import br.edu.ufcg.psoftarena.DTO.AtividadeModelosLlmResponseDto;
 import br.edu.ufcg.psoftarena.DTO.AtividadePostDto;
 import br.edu.ufcg.psoftarena.DTO.AtividadeResponseDto;
+import br.edu.ufcg.psoftarena.DTO.ModeloLlmResponseDto;
 import br.edu.ufcg.psoftarena.Model.Atividade;
 import br.edu.ufcg.psoftarena.Model.Estrategia;
+import br.edu.ufcg.psoftarena.Model.ModeloLlm;
 import br.edu.ufcg.psoftarena.Model.Problema;
 import br.edu.ufcg.psoftarena.Model.State.Atividade.AtividadeAberta;
 import br.edu.ufcg.psoftarena.Model.Turma;
 import br.edu.ufcg.psoftarena.Repository.AtividadeRepository;
 import br.edu.ufcg.psoftarena.Repository.EstrategiaRepository;
+import br.edu.ufcg.psoftarena.Repository.ModeloLlmRepository;
 import br.edu.ufcg.psoftarena.Repository.ProblemaRepository;
 import br.edu.ufcg.psoftarena.Repository.TurmaRepository;
 import org.modelmapper.ModelMapper;
@@ -50,6 +54,9 @@ public class AtividadeCrudPadraoService implements AtividadeCrudService {
 
     @Autowired
     EstudanteRepository estudanteRepository;
+
+    @Autowired
+    ModeloLlmRepository modeloLlmRepository;
 
     @Autowired
     ModelMapper modelMapper;
@@ -120,6 +127,38 @@ public class AtividadeCrudPadraoService implements AtividadeCrudService {
         return toConsultaResponse(atividade);
     }
 
+    @Override
+    @Transactional
+    public AtividadeModelosLlmResponseDto adicionarModeloLlm(Long atividadeId, Long modeloLlmId) {
+        Atividade atividade = getExistingAtividade(atividadeId);
+        ModeloLlm modelo = getExistingModeloLlm(modeloLlmId);
+
+        if (!atividade.adicionarModeloLlm(modelo)) {
+            throw new RegraNegocioException("Modelo de LLM já está associado à atividade");
+        }
+
+        return toModelosLlmResponse(atividadeRepository.save(atividade));
+    }
+
+    @Override
+    @Transactional
+    public void removerModeloLlm(Long atividadeId, Long modeloLlmId) {
+        Atividade atividade = getExistingAtividade(atividadeId);
+        ModeloLlm modelo = getExistingModeloLlm(modeloLlmId);
+
+        if (!atividade.removerModeloLlm(modelo)) {
+            throw new RegraNegocioException("Modelo de LLM não está associado como modelo adicional da atividade");
+        }
+
+        atividadeRepository.save(atividade);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public AtividadeModelosLlmResponseDto consultarModelosLlm(Long atividadeId) {
+        return toModelosLlmResponse(getExistingAtividade(atividadeId));
+    }
+
     private Turma getExistingTurma(Long id) {
         return turmaRepository.findById(id)
                 .orElseThrow(() -> new RecursoNaoEncontradoException("Turma não encontrada"));
@@ -140,6 +179,11 @@ public class AtividadeCrudPadraoService implements AtividadeCrudService {
                 .orElseThrow(() -> new RecursoNaoEncontradoException("Atividade não encontrada"));
     }
 
+    private ModeloLlm getExistingModeloLlm(Long id) {
+        return modeloLlmRepository.findById(id)
+                .orElseThrow(() -> new RecursoNaoEncontradoException("Modelo de LLM não encontrado"));
+    }
+
     private void validarEstudanteExiste(Long estudanteId) {
         if (!estudanteRepository.existsById(estudanteId)) {
             throw new RecursoNaoEncontradoException("Estudante não encontrado");
@@ -158,7 +202,29 @@ public class AtividadeCrudPadraoService implements AtividadeCrudService {
                 .estrategiaId(atividade.getEstrategia().getId())
                 .llmModelo(atividade.getLlmModelo())
                 .llmUrlApi(atividade.getLlmUrlApi())
+                .modelosAdicionais(toModelosAdicionaisDto(atividade))
                 .build();
+    }
+
+    private AtividadeModelosLlmResponseDto toModelosLlmResponse(Atividade atividade) {
+        return AtividadeModelosLlmResponseDto.builder()
+                .atividadeId(atividade.getId())
+                .llmPadrao(AtividadeModelosLlmResponseDto.LlmPadraoDto.builder()
+                        .modelo(atividade.getLlmModelo())
+                        .urlApi(atividade.getLlmUrlApi())
+                        .build())
+                .modelosAdicionais(toModelosAdicionaisDto(atividade))
+                .build();
+    }
+
+    private List<ModeloLlmResponseDto> toModelosAdicionaisDto(Atividade atividade) {
+        return atividade.getModelosAdicionais().stream()
+                .map(modelo -> ModeloLlmResponseDto.builder()
+                        .id(modelo.getId())
+                        .nome(modelo.getNome())
+                        .urlApi(modelo.getUrlApi())
+                        .build())
+                .toList();
     }
 
     private AtividadeConsultaResponseDto toConsultaResponse(Atividade atividade) {

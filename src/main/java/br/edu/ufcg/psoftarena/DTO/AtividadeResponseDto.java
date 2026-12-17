@@ -7,6 +7,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 @Data
 @Builder
@@ -43,4 +44,7 @@ public class AtividadeResponseDto {
 
     @JsonProperty("llm_url_api")
     private String llmUrlApi;
+
+    @JsonProperty("modelos_adicionais")
+    private List<ModeloLlmResponseDto> modelosAdicionais;
 }

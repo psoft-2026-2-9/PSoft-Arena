@@ -118,4 +118,13 @@ public class SubmissaoStateTests {
         assertTrue(new Falha().possuiResultadoAvaliacao());
         assertTrue(new Falha().avaliacaoFalhou());
     }
+
+    @Test
+    @DisplayName("Somente submissão concluída permite feedback")
+    void somenteConcluidaPermiteFeedback() {
+        assertTrue(new Concluida().permiteFeedback());
+
+        List.of(new Submetida(), new EmFila(), new Processando(), new Falha())
+                .forEach(estado -> assertFalse(estado.permiteFeedback(), estado.getCodigo()));
+    }
 }
